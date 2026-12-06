@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+    <meta charset="UTF-8">
+    <title>ML-IDS | System Wykrywania Włamań w Czasie Rzeczywistym</title>
+    <style>
+        body { font-family: 'Segoe UI', Tahoma, sans-serif; background: #0f172a; color: #e2e8f0; margin: 0; padding: 20px; }
+        .header { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #334155; padding-bottom: 15px; margin-bottom: 20px; }
+        .header h1 { margin: 0; font-size: 22px; color: #38bdf8; }
+        .badge-live { background: #10b981; color: #064e3b; font-weight: bold; padding: 5px 12px; border-radius: 20px; font-size: 13px; }
+        .grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 15px; margin-bottom: 25px; }
+        .card { background: #1e293b; padding: 16px; border-radius: 8px; border: 1px solid #334155; }
+        .card h3 { margin: 0 0 8px 0; font-size: 13px; color: #94a3b8; text-transform: uppercase; }
+        .card .val { font-size: 26px; font-weight: bold; }
+        .danger { color: #f87171; }
+        .warn { color: #fbbf24; }
+        .ok { color: #34d399; }
+        table { width: 100%; border-collapse: collapse; background: #1e293b; border-radius: 8px; overflow: hidden; }
+        th, td { padding: 12px 15px; text-align: left; border-bottom: 1px solid #334155; font-size: 14px; }
+        th { background: #0f172a; color: #94a3b8; font-weight: 600; }
+        tr.attack-row { background: rgba(239, 68, 68, 0.15); }
+        .tag { padding: 3px 8px; border-radius: 4px; font-weight: bold; font-size: 12px; }
+        .tag-normal { background: #065f46; color: #6ee7b7; }
+        .tag-attack { background: #991b1b; color: #fca5a5; }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <h1>ML-IDS — Monitor Anomalii i Ataków Sieciowych (Random Forest)</h1>
+        <span class="badge-live">● AKTYWNA DETEKCJA REAL-TIME</span>
+    </div>
+
+    <div class="grid">
+        <div class="card"><h3>Przeanalizowane przepływy</h3><div class="val" id="stat-total">0</div></div>
+        <div class="card"><h3>Ruch Normalny</h3><div class="val ok" id="stat-normal">0</div></div>
+        <div class="card"><h3>Ataki DDoS (SYN Flood)</h3><div class="val danger" id="stat-ddos">0</div></div>
+        <div class="card"><h3>Skanowanie Portów</h3><div class="val warn" id="stat-scan">0</div></div>
+        <div class="card"><h3>Brute Force / Czas detekcji</h3><div class="val"><span class="danger" id="stat-bf">0</span> <small style="font-size:14px;color:#94a3b8;" id="stat-lat">(0 ms)</small></div></div>
+    </div>
+
+    <table>
+        <thead>
+            <tr>
+                <th>Czas</th>
+                <th>Źródłowe IP</th>
+                <th>Docelowe IP : Port</th>
+                <th>Natężenie [pkt/s]</th>
+                <th>Klasyfikacja ML</th>
+                <th>Pewność</th>
+                <th>Czas analizy</th>
+            </tr>
+        </thead>
+        <tbody id="log-body"></tbody>
+    </table>
+
+    <script>
+        async function fetchTick() {
+            try {
+                const res = await fetch('/api/tick');
+                const data = await res.json();
+                document.getElementById('stat-total').innerText = data.stats.total_inspected;
+                document.getElementById('stat-normal').innerText = data.stats.Normal;
+                document.getElementById('stat-ddos').innerText = data.stats.DDoS_SYN_Flood;
+                document.getElementById('stat-scan').innerText = data.stats.Port_Scan;
+                document.getElementById('stat-bf').innerText = data.stats.Brute_Force;
+                document.getElementById('stat-lat').innerText = `(${data.stats.avg_inference_ms} ms)`;
+
+                const tbody = document.getElementById('log-body');
+                tbody.innerHTML = data.events.slice(0, 18).map(ev => `
+                    <tr class="${ev.is_attack ? 'attack-row' : ''}">
+                        <td>${ev.timestamp}</td>
+                        <td>${ev.src_ip}</td>
+                        <td>${ev.dst_ip}:${ev.dst_port}</td>
+                        <td>${ev.pkts_s}</td>
+                        <td><span class="tag ${ev.is_attack ? 'tag-attack' : 'tag-normal'}">${ev.attack_type}</span></td>
+                        <td>${ev.confidence}%</td>
+                        <td>${ev.inference_ms} ms</td>
+                    </tr>
+                `).join('');
+            } catch (e) { console.error(e); }
+        }
+        setInterval(fetchTick, 1200);
+        fetchTick();
+    </script>
+</body>
+</html>
